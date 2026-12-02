@@ -170,8 +170,22 @@
     -fx-background-color: #152942;
 }
 
+.btn-danger {
+    -fx-background-color: #dc2626;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-background-radius: 4px;
+    -fx-padding: 6px 16px;
+    -fx-cursor: hand;
+}
+
+.btn-danger:hover {
+    -fx-background-color: #b91c1c;
+}
+
 /* --- Campos de texto / Input --- */
-.text-field {
+.text-field, .password-field {
     -fx-background-color: #ffffff;
     -fx-border-color: #cbd5e1;
     -fx-border-radius: 4px;
@@ -181,9 +195,41 @@
     -fx-text-fill: #1e293b;
 }
 
-.text-field:focused {
+.text-field:focused, .password-field:focused {
     -fx-border-color: #2563eb;
     -fx-effect: dropshadow(three-pass-box, rgba(37,99,235,0.2), 3, 0, 0, 0);
+}
+
+.combo-box {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #cbd5e1;
+    -fx-border-radius: 4px;
+    -fx-background-radius: 4px;
+    -fx-font-size: 12px;
+}
+
+.login-heading {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1e293b;
+}
+
+.role-badge-admin {
+    -fx-background-color: #dbeafe;
+    -fx-text-fill: #1d4ed8;
+    -fx-font-weight: bold;
+    -fx-font-size: 11px;
+    -fx-padding: 2px 8px;
+    -fx-background-radius: 10px;
+}
+
+.role-badge-user {
+    -fx-background-color: #e2e8f0;
+    -fx-text-fill: #334155;
+    -fx-font-weight: bold;
+    -fx-font-size: 11px;
+    -fx-padding: 2px 8px;
+    -fx-background-radius: 10px;
 }
 
 .search-field {

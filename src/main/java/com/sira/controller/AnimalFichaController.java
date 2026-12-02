@@ -1,8 +1,10 @@
 package com.sira.controller;
 
-import com.sira.model.Animal;
-import com.sira.model.Datos;
-import com.sira.model.HistorialMedico;
+import com.sira.model.Paciente;
+import com.sira.model.Turno;
+import com.sira.service.ApiClient;
+import com.sira.service.ApiException;
+import com.sira.service.AuthSession;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
@@ -20,7 +22,7 @@ import javafx.stage.Stage;
 import java.io.IOException;
 import java.net.URL;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
+import java.util.Optional;
 import java.util.ResourceBundle;
 
 public class AnimalFichaController implements Initializable {
@@ -33,168 +35,291 @@ public class AnimalFichaController implements Initializable {
     @FXML private TextField txtNombre;
     @FXML private Label lblErrorNombre;
 
+    @FXML private TextField txtDni;
+    @FXML private Label lblErrorDni;
+
     @FXML private TextField txtEspecie;
     @FXML private Label lblErrorEspecie;
 
-    @FXML private TextField txtEstado;
     @FXML private TextField txtSexo;
+    @FXML private TextField txtCodigo;
+    @FXML private TextField txtObraSocial;
+    @FXML private TextField txtEstado;
+    @FXML private TextField txtFechaAlta;
 
-    @FXML private VBox seccionHistorial;
-    @FXML private TableView<HistorialMedico> tablaHistorial;
-    @FXML private TableColumn<HistorialMedico, String> colFecha;
-    @FXML private TableColumn<HistorialMedico, String> colTipo;
+    @FXML private VBox seccionTurnos;
+    @FXML private TableView<Turno> tablaTurnosAsociados;
+    @FXML private TableColumn<Turno, String> colTurnoFecha;
+    @FXML private TableColumn<Turno, String> colTurnoMotivo;
+    @FXML private TableColumn<Turno, String> colTurnoEstado;
+    @FXML private Button btnNuevoTurnoPaciente;
 
     @FXML private Button btnGuardar;
     @FXML private Button btnDeshacer;
+    @FXML private Button btnEliminar;
     @FXML private Button btnCerrar;
-    @FXML private Button btnNuevaAdopcion;
 
-    private Animal animalActual;
-    private Animal animalGuardado;
+    private final ApiClient apiClient = new ApiClient();
+    private final ObservableList<Turno> turnosList = FXCollections.observableArrayList();
+
+    private Paciente pacienteActual;
+    private Paciente pacienteGuardado;
     private boolean modoNuevo = false;
-    private ObservableList<HistorialMedico> historialList;
+    private boolean eliminado = false;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        colFecha.setCellValueFactory(new PropertyValueFactory<>("fecha"));
-        colTipo.setCellValueFactory(new PropertyValueFactory<>("tipo"));
+        colTurnoFecha.setCellValueFactory(new PropertyValueFactory<>("fecha"));
+        colTurnoMotivo.setCellValueFactory(new PropertyValueFactory<>("motivo"));
+        colTurnoEstado.setCellValueFactory(new PropertyValueFactory<>("estado"));
+        tablaTurnosAsociados.setItems(turnosList);
 
-        historialList = FXCollections.observableArrayList(
-                new HistorialMedico("02/09", "Vacuna"),
-                new HistorialMedico("18/09", "Control")
-        );
-        tablaHistorial.setItems(historialList);
-
-        // Listeners para quitar el estado de error (color rojo) cuando el usuario escribe
-        txtNombre.textProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null && !newVal.trim().isEmpty()) {
+        txtNombre.textProperty().addListener((obs, o, n) -> {
+            if (n != null && !n.trim().isEmpty()) {
                 limpiarErrorCampo(txtNombre, lblErrorNombre);
             }
         });
-
-        txtEspecie.textProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null && !newVal.trim().isEmpty()) {
+        txtDni.textProperty().addListener((obs, o, n) -> {
+            if (n != null && !n.trim().isEmpty()) {
+                limpiarErrorCampo(txtDni, lblErrorDni);
+            }
+        });
+        txtEspecie.textProperty().addListener((obs, o, n) -> {
+            if (n != null && !n.trim().isEmpty()) {
                 limpiarErrorCampo(txtEspecie, lblErrorEspecie);
             }
         });
     }
 
-    /**
-     * Configura el formulario en modo de alta (Nuevo Animal).
-     */
     public void setModoNuevo(boolean modoNuevo) {
         this.modoNuevo = modoNuevo;
-        this.animalActual = null;
-        this.animalGuardado = null;
+        this.pacienteActual = null;
+        this.pacienteGuardado = null;
+        this.eliminado = false;
 
-        if (lblTituloVentana != null) lblTituloVentana.setText("Nuevo Animal   modal");
-        if (lblHeaderTag != null) lblHeaderTag.setText("AnimalFichaView.fxml (Alta)");
-        if (lblHeaderDesc != null) lblHeaderDesc.setText("Formulario de registro — Datos críticos: Nombre y Especie");
+        lblTituloVentana.setText("Nuevo Paciente (Admin)");
+        lblHeaderTag.setText("Alta de Paciente");
+        lblHeaderDesc.setText("Complete los datos obligatorios: Nombre, DNI y Especie");
 
         txtNombre.clear();
+        txtDni.clear();
         txtEspecie.clear();
-        txtEstado.setText("EN_REFUGIO");
+        txtCodigo.clear();
         txtSexo.setText("hembra");
+        txtObraSocial.setText("Particular");
+        txtEstado.setText("EN_TRATAMIENTO");
+        txtFechaAlta.setText(LocalDate.now().toString());
 
         limpiarTodosLosErrores();
+        aplicarPermisosEdicion(true);
 
-        // En alta no se muestran adopción ni historial previo
-        if (btnNuevaAdopcion != null) {
-            btnNuevaAdopcion.setVisible(false);
-            btnNuevaAdopcion.setManaged(false);
+        if (seccionTurnos != null) {
+            seccionTurnos.setVisible(false);
+            seccionTurnos.setManaged(false);
         }
-        if (seccionHistorial != null) {
-            tablaHistorial.setItems(FXCollections.observableArrayList());
+        if (btnEliminar != null) {
+            btnEliminar.setVisible(false);
+            btnEliminar.setManaged(false);
         }
     }
 
-    /**
-     * Carga un animal existente para su edición o visualización de ficha.
-     */
-    public void setAnimal(Animal animal) {
+    public void setPaciente(Paciente paciente) {
         this.modoNuevo = false;
-        this.animalActual = animal;
-        this.animalGuardado = null;
+        this.pacienteActual = paciente;
+        this.pacienteGuardado = null;
+        this.eliminado = false;
 
-        if (lblTituloVentana != null) lblTituloVentana.setText("Ficha animal   modal");
-        if (lblHeaderTag != null) lblHeaderTag.setText("AnimalFichaView.fxml");
-        if (lblHeaderDesc != null) lblHeaderDesc.setText("Recibe: Animal " + (animal != null ? animal.getNombre() : "") + " + callback");
+        boolean esAdmin = AuthSession.isAdmin();
 
-        if (animal != null) {
-            txtNombre.setText(animal.getNombre());
-            txtEspecie.setText(animal.getEspecie());
-            txtEstado.setText(animal.getEstado());
-            txtSexo.setText(animal.getSexo() != null ? animal.getSexo() : "hembra");
-        }
+        lblTituloVentana.setText("Ficha del Paciente");
+        lblHeaderTag.setText("Paciente #" + paciente.getId() + " · DNI: " + paciente.getDni());
+        lblHeaderDesc.setText(esAdmin
+                ? "Modo edición (Admin) — Puede modificar datos y gestionar turnos"
+                : "Modo consulta (User) — Puede consultar datos y solicitar un turno");
 
+        txtNombre.setText(paciente.getNombre());
+        txtDni.setText(paciente.getDni());
+        txtEspecie.setText(paciente.getEspecie());
+        txtCodigo.setText(paciente.getCodigo() != null ? paciente.getCodigo() : "");
+        txtSexo.setText(paciente.getSexo() != null ? paciente.getSexo() : "hembra");
+        txtObraSocial.setText(paciente.getObraSocial() != null ? paciente.getObraSocial() : "Particular");
+        txtEstado.setText(paciente.getEstado() != null ? paciente.getEstado() : "EN_TRATAMIENTO");
+        txtFechaAlta.setText(paciente.getFechaAlta() != null ? paciente.getFechaAlta() : LocalDate.now().toString());
+
+        turnosList.setAll(paciente.getTurnos());
         limpiarTodosLosErrores();
+        aplicarPermisosEdicion(esAdmin);
 
-        if (btnNuevaAdopcion != null) {
-            btnNuevaAdopcion.setVisible(true);
-            btnNuevaAdopcion.setManaged(true);
+        if (seccionTurnos != null) {
+            seccionTurnos.setVisible(true);
+            seccionTurnos.setManaged(true);
+        }
+        if (btnNuevoTurnoPaciente != null) {
+            btnNuevoTurnoPaciente.setText(esAdmin ? "Nuevo turno" : "Solicitar turno");
         }
     }
 
-    public Animal getAnimalGuardado() {
-        return animalGuardado;
+    private void aplicarPermisosEdicion(boolean editable) {
+        txtNombre.setEditable(editable);
+        txtDni.setEditable(editable);
+        txtEspecie.setEditable(editable);
+        txtCodigo.setEditable(editable);
+        txtSexo.setEditable(editable);
+        txtObraSocial.setEditable(editable);
+        txtEstado.setEditable(editable);
+        txtFechaAlta.setEditable(editable);
+
+        btnGuardar.setVisible(editable);
+        btnGuardar.setManaged(editable);
+        btnDeshacer.setVisible(editable);
+        btnDeshacer.setManaged(editable);
+        btnEliminar.setVisible(editable && !modoNuevo);
+        btnEliminar.setManaged(editable && !modoNuevo);
+    }
+
+    public Paciente getPacienteGuardado() {
+        return pacienteGuardado;
+    }
+
+    public boolean isEliminado() {
+        return eliminado;
     }
 
     @FXML
     public void handleGuardar(ActionEvent event) {
+        if (!AuthSession.isAdmin()) {
+            mostrarBannerError("Solo el perfil admin puede guardar cambios en pacientes.");
+            return;
+        }
         limpiarTodosLosErrores();
 
-        String nombre = txtNombre.getText() != null ? txtNombre.getText().trim() : "";
-        String especie = txtEspecie.getText() != null ? txtEspecie.getText().trim() : "";
-        String estado = txtEstado.getText() != null ? txtEstado.getText().trim() : "EN_REFUGIO";
-        String sexo = txtSexo.getText() != null ? txtSexo.getText().trim() : "hembra";
+        String nombre = texto(txtNombre);
+        String dni = texto(txtDni);
+        String especie = texto(txtEspecie);
+        String codigo = texto(txtCodigo);
+        String sexo = texto(txtSexo).isEmpty() ? "hembra" : texto(txtSexo);
+        String obraSocial = texto(txtObraSocial).isEmpty() ? "Particular" : texto(txtObraSocial);
+        String estado = texto(txtEstado).isEmpty() ? "EN_TRATAMIENTO" : texto(txtEstado);
+        String fechaAlta = texto(txtFechaAlta).isEmpty() ? LocalDate.now().toString() : texto(txtFechaAlta);
 
         boolean hayError = false;
-
-        // Validación de datos críticos requerida: si falta algún dato crítico,
-        // no cierra el formulario y avisa con color rojo qué dato falta ingresar.
         if (nombre.isEmpty()) {
             marcarErrorCampo(txtNombre, lblErrorNombre);
             hayError = true;
         }
-
+        if (dni.isEmpty()) {
+            marcarErrorCampo(txtDni, lblErrorDni);
+            hayError = true;
+        }
         if (especie.isEmpty()) {
             marcarErrorCampo(txtEspecie, lblErrorEspecie);
             hayError = true;
         }
 
         if (hayError) {
-            if (lblMensajeError != null) {
-                lblMensajeError.setText("¡Atención! Complete los datos críticos obligatorios marcados en rojo.");
-                lblMensajeError.setVisible(true);
-                lblMensajeError.setManaged(true);
-            }
-            // NO CIERRA EL FORMULARIO
+            mostrarBannerError("¡Atención! Complete los datos obligatorios marcados en rojo.");
             return;
         }
 
-        // Si los datos son válidos:
-        if (modoNuevo) {
-            String codigo = "A-" + String.format("%03d", Datos.listar().size() + 1);
-            String fechaHoy = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-            Animal nuevo = new Animal(codigo, nombre, especie, estado, sexo, fechaHoy);
+        Paciente payload = new Paciente();
+        payload.setCodigo(codigo.isEmpty() ? null : codigo);
+        payload.setNombre(nombre);
+        payload.setDni(dni);
+        payload.setEspecie(especie);
+        payload.setSexo(sexo);
+        payload.setObraSocial(obraSocial);
+        payload.setEstado(estado);
+        payload.setFechaAlta(fechaAlta);
 
-            // Se agrega a la lista de datos en memoria mediante Datos.agregar
-            Datos.agregar(nuevo);
-            this.animalGuardado = nuevo;
-            this.animalActual = nuevo;
-        } else {
-            if (animalActual != null) {
-                animalActual.setNombre(nombre);
-                animalActual.setEspecie(especie);
-                animalActual.setEstado(estado);
-                animalActual.setSexo(sexo);
-                this.animalGuardado = animalActual;
+        try {
+            if (modoNuevo) {
+                this.pacienteGuardado = apiClient.crearPaciente(payload);
+            } else if (pacienteActual != null) {
+                this.pacienteGuardado = apiClient.actualizarPaciente(pacienteActual.getId(), payload);
+            }
+            Stage stage = (Stage) btnGuardar.getScene().getWindow();
+            stage.close();
+        } catch (ApiException e) {
+            mostrarBannerError(e.getMessage());
+        }
+    }
+
+    @FXML
+    public void handleEliminar(ActionEvent event) {
+        if (!AuthSession.isAdmin() || pacienteActual == null) {
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Confirmar eliminación");
+        confirm.setHeaderText("¿Eliminar a " + pacienteActual.getNombre() + "?");
+        confirm.setContentText("Esta acción eliminará al paciente y sus turnos asociados.");
+        Optional<ButtonType> res = confirm.showAndWait();
+        if (res.isPresent() && res.get() == ButtonType.OK) {
+            try {
+                apiClient.eliminarPaciente(pacienteActual.getId());
+                this.eliminado = true;
+                Stage stage = (Stage) btnEliminar.getScene().getWindow();
+                stage.close();
+            } catch (ApiException e) {
+                mostrarBannerError(e.getMessage());
             }
         }
+    }
 
-        // Cierra el formulario únicamente tras la validación exitosa
-        Stage stage = (Stage) btnGuardar.getScene().getWindow();
+    @FXML
+    public void handleNuevoTurnoPaciente(ActionEvent event) {
+        if (pacienteActual == null) {
+            return;
+        }
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/sira/view/TurnoFormView.fxml"));
+            Parent root = loader.load();
+
+            TurnoFormController controller = loader.getController();
+            controller.inicializarFormulario(null, pacienteActual);
+
+            Stage stage = new Stage();
+            stage.setTitle(AuthSession.isAdmin() ? "Nuevo Turno" : "Solicitar Turno");
+            stage.initModality(Modality.WINDOW_MODAL);
+            stage.initOwner(btnCerrar.getScene().getWindow());
+            stage.setScene(new Scene(root));
+            stage.showAndWait();
+
+            if (controller.getTurnoGuardado() != null) {
+                Paciente actualizado = apiClient.obtenerPaciente(pacienteActual.getId());
+                turnosList.setAll(actualizado.getTurnos());
+            }
+        } catch (IOException | ApiException e) {
+            mostrarBannerError(e.getMessage());
+        }
+    }
+
+    @FXML
+    public void handleDeshacer(ActionEvent event) {
+        limpiarTodosLosErrores();
+        if (modoNuevo) {
+            setModoNuevo(true);
+        } else if (pacienteActual != null) {
+            setPaciente(pacienteActual);
+        }
+    }
+
+    @FXML
+    public void handleCerrar(ActionEvent event) {
+        Stage stage = (Stage) btnCerrar.getScene().getWindow();
         stage.close();
+    }
+
+    private String texto(TextField tf) {
+        return tf.getText() != null ? tf.getText().trim() : "";
+    }
+
+    private void mostrarBannerError(String msg) {
+        if (lblMensajeError != null) {
+            lblMensajeError.setText(msg);
+            lblMensajeError.setVisible(true);
+            lblMensajeError.setManaged(true);
+        }
     }
 
     private void marcarErrorCampo(TextField campo, Label labelError) {
@@ -213,9 +338,9 @@ public class AnimalFichaController implements Initializable {
             labelError.setVisible(false);
             labelError.setManaged(false);
         }
-        // Si no hay más errores en campos, ocultar banner general
-        if (!txtNombre.getStyleClass().contains("text-field-error") &&
-            !txtEspecie.getStyleClass().contains("text-field-error")) {
+        if (!txtNombre.getStyleClass().contains("text-field-error")
+                && !txtDni.getStyleClass().contains("text-field-error")
+                && !txtEspecie.getStyleClass().contains("text-field-error")) {
             if (lblMensajeError != null) {
                 lblMensajeError.setVisible(false);
                 lblMensajeError.setManaged(false);
@@ -225,63 +350,13 @@ public class AnimalFichaController implements Initializable {
 
     private void limpiarTodosLosErrores() {
         txtNombre.getStyleClass().remove("text-field-error");
+        txtDni.getStyleClass().remove("text-field-error");
         txtEspecie.getStyleClass().remove("text-field-error");
-        if (lblErrorNombre != null) {
-            lblErrorNombre.setVisible(false);
-            lblErrorNombre.setManaged(false);
-        }
-        if (lblErrorEspecie != null) {
-            lblErrorEspecie.setVisible(false);
-            lblErrorEspecie.setManaged(false);
-        }
-        if (lblMensajeError != null) {
-            lblMensajeError.setVisible(false);
-            lblMensajeError.setManaged(false);
-        }
-    }
-
-    @FXML
-    public void handleDeshacer(ActionEvent event) {
-        limpiarTodosLosErrores();
-        if (modoNuevo) {
-            txtNombre.clear();
-            txtEspecie.clear();
-            txtEstado.setText("EN_REFUGIO");
-            txtSexo.setText("hembra");
-        } else if (animalActual != null) {
-            setAnimal(animalActual);
-        }
-    }
-
-    @FXML
-    public void handleCerrar(ActionEvent event) {
-        animalGuardado = null;
-        Stage stage = (Stage) btnCerrar.getScene().getWindow();
-        stage.close();
-    }
-
-    @FXML
-    public void handleAbrirAdopcion(ActionEvent event) {
-        try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/sira/view/AdopcionFormView.fxml"));
-            Parent root = loader.load();
-
-            AdopcionFormController controller = loader.getController();
-            if (animalActual != null) {
-                controller.setAnimal(animalActual);
+        for (Label lbl : new Label[]{lblErrorNombre, lblErrorDni, lblErrorEspecie, lblMensajeError}) {
+            if (lbl != null) {
+                lbl.setVisible(false);
+                lbl.setManaged(false);
             }
-
-            Stage stage = new Stage();
-            stage.setTitle("Nueva adopción modal");
-            stage.initModality(Modality.WINDOW_MODAL);
-            Stage owner = (Stage) btnGuardar.getScene().getWindow();
-            stage.initOwner(owner);
-
-            Scene scene = new Scene(root);
-            stage.setScene(scene);
-            stage.showAndWait();
-        } catch (IOException e) {
-            e.printStackTrace();
         }
     }
 }

@@ -1,62 +1,57 @@
-# SIRA - Sistema de Gestión Veterinaria y Refugio de Animales
+# SIRA — Sistema de Gestión Veterinaria (Pacientes y Turnos)
 
-Proyecto JavaFX desarrollado con interfaces FXML para editar y visualizar en **Scene Builder** y **Apache NetBeans**, orientado a la gestión básica de pacientes/animales de una veterinaria o refugio.
-
----
-
-## 📌 Objetivos de la Entrega Implementados
-
-1. **Carga en memoria desde `Datos.java`**:
-   - La lista en memoria se gestiona centralizadamente en `src/main/java/com/sira/model/Datos.java`.
-   - Incluye los métodos solicitados:
-     - `listar()`: Devuelve todos los elementos de la lista en memoria.
-     - `buscar(criterio)`: Filtra la lista por nombre, código/legajo, especie o estado.
-     - `agregar(elemento)`: Agrega una nueva entidad `Animal` a la lista en memoria.
-
-2. **Clase para la Entidad**:
-   - `Animal.java` (`com.sira.model.Animal`) modela la entidad con sus atributos: `codigo`, `nombre`, `especie`, `estado`, `sexo` y `fechaIngreso`, con constructores, getters, setters y `toString()`.
-
-3. **Botón Nuevo**:
-   - Desde la ventana principal (`MainView.fxml`), el botón **Nuevo** abre el formulario modal (`AnimalFichaView.fxml`) en modo alta con los campos listos para ingresar.
-
-4. **Validación de datos críticos (Aviso en color rojo)**:
-   - Se seleccionaron como datos críticos obligatorios: **Nombre** y **Especie**.
-   - Al presionar **Guardar**, si falta alguno de estos datos:
-     - El formulario **no se cierra**.
-     - Los campos vacíos se resaltan con borde rojo (`.text-field-error`).
-     - Se muestran avisos en texto rojo indicando con precisión qué dato falta ingresar.
-     - Al escribir en el campo, el aviso de error se retira automáticamente.
-   - Solo al completar los datos críticos se crea el nuevo animal, se llama a `Datos.agregar(nuevo)` y se cierra la ventana, actualizando la tabla principal.
+Aplicación cliente/servidor dividida en:
+- **Frontend (`proyecto/`)**: JavaFX 21 con FXML (Scene Builder), Maven y cliente HTTP REST (`java.net.http.HttpClient`) con autenticación JWT. **No almacena datos localmente (salvo el token JWT)**.
+- **Backend (`../backend/`)**: API REST con Node.js, Express, MySQL, `bcryptjs` para hash de contraseñas y `jsonwebtoken` (JWT) para autenticación y control de perfiles (`admin` y `user`).
 
 ---
 
-## 📁 Estructura del Proyecto
+## 🔐 Perfiles y Credenciales Iniciales
 
-* **Vistas (FXML):** `src/main/resources/com/sira/view/`
-  1. `MainView.fxml`: Ventana principal con tabla de animales, buscador por nombre/código, barra de botones (`Nuevo`, `Editar`, `Refrescar`) y tarjeta de resumen.
-  2. `AnimalFichaView.fxml`: Formulario modal reutilizable tanto para alta (`Nuevo`) con validación en rojo, como para visualización y edición (`Ficha`).
-  3. `AdopcionFormView.fxml`: Formulario modal secundario para registrar adopción.
+Al inicializar la base de datos con `npm run init-db`, se crean dos usuarios con contraseñas encriptadas (`bcrypt`):
 
-* **Estilos:** `src/main/resources/com/sira/css/styles.css`
-  - Incluye clases para diseño moderno y estilos específicos de validación en rojo (`.text-field-error`, `.label-error`, `.banner-error`).
-
-* **Controladores y Modelos:**
-  - `com.sira.controller.MainController`
-  - `com.sira.controller.AnimalFichaController`
-  - `com.sira.controller.AdopcionFormController`
-  - `com.sira.model.Animal` (Entidad)
-  - `com.sira.model.Datos` (Gestor de datos en memoria)
-  - `com.sira.model.HistorialMedico`
+| Rol | Email | Clave | Permisos |
+| :--- | :--- | :--- | :--- |
+| `admin` | `admin@sira.com` | `admin123` | Alta, consulta, modificación y borrado de pacientes y turnos |
+| `user` | `user@sira.com` | `user123` | Consulta de pacientes y solicitud de turnos (`POST /api/turnos`) |
 
 ---
 
-## 🚀 Ejecución
+## 🗄️ 1. Configurar MySQL y Backend
 
-Para iniciar la aplicación, ejecutar el script:
+1. Entrar a `backend/`:
+   ```bash
+   cd ../backend
+   ```
+2. Configurar `.env` con las credenciales de tu servidor MySQL (revisar `DB_USER` y `DB_PASSWORD`).
+3. Instalar dependencias (si aún no se hizo) e inicializar base de datos y datos semilla:
+   ```bash
+   npm install
+   npm run init-db
+   ```
+   *(También podés importar manualmente `backend/sql/schema.sql` en MySQL Workbench.)*
+4. Iniciar la API REST (escucha en `http://localhost:3001`):
+   ```bash
+   npm start
+   ```
+   *(O ejecutar `backend\iniciar_backend.bat`.)*
+
+---
+
+## 🖥️ 2. Ejecutar Frontend JavaFX
+
+Desde `proyecto/`, ejecutar:
 ```bat
 iniciar_app.bat
 ```
-O directamente con Maven y Java 21+:
+O con Maven:
 ```bash
 mvn javafx:run
 ```
+
+---
+
+## 🧪 Pruebas
+
+- **Backend**: `cd ../backend && npm test`
+- **Frontend**: `mvn test`
